@@ -14,7 +14,7 @@ if [ -z "${EMUJAR:-}" ]; then
   (cd "$b/cls/emu" && "$J/bin/jar" cf0 "$b/emu.jar" .); EMUJAR="$b/emu.jar"
 fi
 cd "$here"; DABF=""; DAB="${DAB:-$here/../2026-12-26_dab-receiver}"; [ "$(uname)" != Darwin ] || [ ! -f "$DAB/bin/dabd" ] || DABF="-DWITH_DAB $b/dabair.o $b/dab.o"
-[ -n "${NATIVE:-}" ] || { NATIVE="$b/native"; sh guest/native/build.sh "$NATIVE"; }; "$PY" tools/embed.py "$b/assets.h" page_html=app/page.html phone_js=app/phone.js media_js=app/media.js carplay_js=app/carplay.js map_js=app/map.js cluster_js=app/cluster.js real_js=app/real.js radio_sh=guest/radio.sh $(for n in netcard nvss_video nvaudio acpchip btradio; do echo "${n}_so=$NATIVE/lib$n.so"; done) ${DABF:+dabd="$DAB/bin/dabd"} boot_sh=guest/boot.sh common_sh=guest/common.sh hmi_sh=guest/hmi.sh shell_sh=guest/shell.sh car_properties=car.properties emu_jar="$EMUJAR"
+[ -n "${NATIVE:-}" ] || { NATIVE="$b/native"; sh guest/native/build.sh "$NATIVE"; }; "$PY" tools/embed.py "$b/assets.h" page_html=app/page.html dash_html=app/dash.html phone_js=app/phone.js media_js=app/media.js carplay_js=app/carplay.js map_js=app/map.js cluster_js=app/cluster.js real_js=app/real.js radio_sh=guest/radio.sh $(for n in netcard nvss_video nvaudio acpchip btradio; do echo "${n}_so=$NATIVE/lib$n.so"; done) ${DABF:+dabd="$DAB/bin/dabd"} boot_sh=guest/boot.sh common_sh=guest/common.sh hmi_sh=guest/hmi.sh shell_sh=guest/shell.sh car_properties=car.properties emu_jar="$EMUJAR"
 f="-O2 -Wall -Wno-unused -I$b -Isrc -I$UC/include"
 [ -z "$DABF" ] || { export MACOSX_DEPLOYMENT_TARGET=11.0; $CC -std=gnu11 -O2 ${ARCH:-} -DDABAIR_LIB -DH11_READY -c "$DAB/test/dabair.c" -o "$b/dabair.o"; $CC -std=gnu11 -O2 ${ARCH:-} -c "$DAB/src/dab.c" -o "$b/dab.o"; }
 case "$($CC -dumpmachine)" in

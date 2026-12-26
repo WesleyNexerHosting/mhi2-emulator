@@ -43,6 +43,8 @@ A page opens in your browser. Choose the update package you downloaded and press
 
 The program answers only on your own computer (127.0.0.1) and only to its own page. The firmware package or folder is only read. What the HMI saves is kept in the program's data folder (`--help` shows it) until you press "Forget the unit's saved settings".
 
+**The whole instrument cluster:** "Open the whole cluster" gives it a window of its own, with dials and an upright colour display (pages: arrow keys). The display shows what the unit sends; its look is this emulator's own. The unit does not tell a speed, so set it there, or let a test script print a line such as `[drive] speed 50`.
+
 **8-inch units (800 × 480, such as VWG11):** choose the screen on the start page. The keys and the two knobs of that unit then stand beside the picture: turn a knob with the mouse wheel, by dragging it up or down, or with the arrow keys; a click presses it. An unpacked update can hold several variants (`app/50`, `app/70`, ...); the lowest number is taken unless "Variant" under "Try your own changes" names another.
 
 **How far this is tested:** with one firmware, `MHI2_ER_VWG13_K4525` (HMI H29.319.75), on one Apple-silicon Mac. The Intel Mac program ran the same firmware there through Rosetta, about ten times slower. The Windows and Linux programs are built and checked automatically with a small test program on the emulated board, but nobody has yet run them with a firmware. The build machines are about 2.5 times slower than that Mac in the small test, so expect a longer start on a PC. Reports are welcome.

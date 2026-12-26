@@ -9,6 +9,7 @@ k=$(curl -sf $u/ | sed -n 's/.*KEY="\([0-9a-f]*\)".*/\1/p'); [ ${#k} = 32 ]
 c() { curl -s -o "$d/body" -w '%{http_code}' "$@"; }
 [ "$(c $u/api/state)" = 403 ]; [ "$(c -H 'Host: elsewhere.example' $u/)" = 403 ]                 # nobody but the page
 [ "$(c -H "X-Key: $k" $u/api/state)" = 200 ]; grep -q '"idle"' "$d/body"
+[ "$(c $u/cluster)" = 200 ]; grep -q "KEY=\"$k\"" "$d/body"; [ "$(c -H 'Host: elsewhere.example' $u/cluster)" = 403 ]   # the cluster's window
 printf 'firmware=/nowhere\nmode=hmi' | c -X POST -H "X-Key: $k" --data-binary @- $u/api/start > /dev/null; sleep 4
 [ "$(c -H "X-Key: $k" $u/api/state)" = 200 ]; grep -q '"stopped"' "$d/body"; grep -q "was not found" "$d/body"   # a wrong folder is named, not a crash
 c -X POST -H "X-Key: $k" --data-binary x $u/api/stop > /dev/null; sleep 5                             # starts itself again, clean, same page

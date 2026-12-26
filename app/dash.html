@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Instrument cluster</title>
+<style>
+*{box-sizing:border-box}html,body{height:100%}body{margin:0;background:#0b0c0e;color:#d5dbe1;font:13px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif;display:flex;flex-direction:column}
+#stage{flex:1;min-height:0;position:relative}#dash{position:absolute;inset:0;width:100%;height:100%;display:block}
+nav{display:flex;gap:8px;align-items:center;justify-content:center;flex-wrap:wrap;padding:8px 12px;background:#14171a;border-top:1px solid #262b30}
+button{font:inherit;color:inherit;background:#20252a;border:1px solid #363d44;border-radius:6px;padding:5px 11px;cursor:pointer}button:hover{border-color:#6a7580}button:active{transform:translateY(1px)}
+button:focus-visible,input:focus-visible{outline:2px solid #58a6ec;outline-offset:2px}label{display:flex;gap:8px;align-items:center}input{accent-color:#58a6ec;width:190px}output{min-width:62px;font-variant-numeric:tabular-nums}.sep{width:1px;height:20px;background:#363d44}
+</style>
+<div id="stage"><canvas id="dash" role="img" aria-label="Instrument cluster"></canvas></div>
+<nav aria-label="Steering wheel">
+<button id="left" title="Previous page of the display (left arrow)">◀ Page</button><button id="right" title="Next page of the display (right arrow)">Page ▶</button><span class="sep"></span>
+<button data-do="key 47@4">Previous</button><button data-do="key 46@4">Next</button><button data-do="volume -1" aria-label="Volume down">Vol −</button><button data-do="volume +1" aria-label="Volume up">Vol +</button><button data-do="cluster phone">Phone key</button><span class="sep"></span>
+<label title="No speed comes from the unit: a test drive sets it with a line such as [drive] speed 50, or you do here">Speed <input id="speed" type="range" min="0" max="250" value="0"><output id="kmh">0 km/h</output></label>
+</nav>
+<script src="cluster.js"></script>
+<script>
+"use strict";
+const KEY="@KEY@",$=i=>document.getElementById(i),sleep=t=>new Promise(r=>setTimeout(r,t));
+const api=(p,b)=>fetch("/api/"+p,{method:b===undefined?"GET":"POST",body:b,headers:{"X-Key":KEY}}).then(r=>{if(!r.ok)throw Error(r.status);return r});
+const D=new Dash($("dash"));let S={},ignition=true;
+const live=()=>D.power(ignition&&(S.state==="running"||S.state==="preparing"));
+const speed=v=>{v=Math.max(0,Math.min(320,v));D.speed(v);$("speed").value=v;$("kmh").textContent=Math.round(v)+" km/h"};
+$("speed").oninput=e=>speed(+e.target.value);
+$("left").onclick=()=>D.turnpage(-1);$("right").onclick=()=>D.turnpage(1);
+addEventListener("keydown",e=>{if(e.target===$("speed"))return;if(e.key==="ArrowLeft")D.turnpage(-1);if(e.key==="ArrowRight")D.turnpage(1)});
+document.addEventListener("click",e=>{const b=e.target.closest("[data-do]");if(b)api("do",b.dataset.do).catch(()=>{})});
+new BroadcastChannel("mhi2-car").onmessage=e=>{if("ignition"in e.data){ignition=e.data.ignition;if(!ignition)speed(0);live()}};
+(async()=>{for(;;){try{S=await(await api("state")).json()}catch(e){if(e.message==="403"){location.reload();return}S={}}live();await sleep(1000)}})();
+(async()=>{let from=0,tail="";for(;;){try{const t=await(await api("log?from="+from)).text(),i=t.indexOf("\n"),end=+t.slice(0,i);if(end<from){from=0;tail="";D.clear();speed(0);continue}from=end;tail+=t.slice(i+1);const c=tail.lastIndexOf("\n")+1;
+  for(const l of tail.slice(0,c).split("\n")){let m;if(m=l.match(/^\[car\] cluster (.*)/))D.hear(m[1].split(" "));else if(m=l.match(/^\[drive\] speed (\d+)/))speed(+m[1])}tail=tail.slice(c)}catch(e){}await sleep(200)}})();
+</script></html>
