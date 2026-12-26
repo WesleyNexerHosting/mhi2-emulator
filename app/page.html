@@ -20,7 +20,11 @@ main{max-width:1520px;margin:0 auto;padding:0 20px 28px;display:grid;gap:16px}
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px}.row>input[type=text]{flex:1}label.f{display:grid;gap:4px;margin-top:10px}.dim{color:var(--dim)}p{margin:6px 0}
 #fm{font-size:22px;font-variant-numeric:tabular-nums}input[type=range]{width:100%;accent-color:var(--act)}
 #log{height:240px;overflow:auto;margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.5 ui-monospace,Menlo,Consolas,monospace;background:var(--bg);border-radius:6px;padding:8px}
-@media(max-width:760px){#unit{grid-template-columns:1fr;padding:8px}.keys{flex-direction:row;flex-wrap:wrap}.keys button{min-height:40px}}
+/* the 8-inch front: four keys and a knob on either side, black below the picture */
+#kr{display:none}#unit.eight{grid-template-columns:104px minmax(0,1000px) 104px;padding:22px 14px 64px}.eight #kr{display:flex}.eight #glass{aspect-ratio:800/480}.eight .keys{justify-content:flex-start;gap:0}.eight .keys button{flex:1 1 0;min-height:32px}
+.eight .keys .line{height:1px;margin:0 8px;background:#59636c}.eight .keys .knob{flex:0 0 auto;width:74px;height:74px;margin:10px auto;padding:0;border-radius:50%;border:7px solid #23292f;background:#101418;position:relative;touch-action:none;cursor:grab}
+.eight .keys .knob:hover{border-color:#39424b;background:#101418}.eight .keys .knob i{position:absolute;inset:-7px;border-radius:50%;pointer-events:none}.eight .keys .knob i::after{content:"";position:absolute;left:50%;top:1px;width:2px;height:6px;margin-left:-1px;background:var(--key)}
+@media(max-width:760px){#unit,#unit.eight{grid-template-columns:1fr;padding:8px}.keys{flex-direction:row;flex-wrap:wrap}.keys button{min-height:40px}.eight .keys .line{display:none}}
 </style>
 <header><h1>MHI2 emulator</h1><span id="pill" role="status">connecting</span><span id="hint" role="status" hidden></span><span class="gap"></span><button id="shot">Save picture</button><button id="again">Restart unit</button><button id="stop">Stop unit</button><button id="quit">Quit</button></header>
 <main>
@@ -44,7 +48,7 @@ main{max-width:1520px;margin:0 auto;padding:0 20px 28px;display:grid;gap:16px}
 <div class="row"><button class="main" id="start">Start</button><span id="why" style="color:var(--bad)"></span></div></section>
 <div id="unit"><div class="keys" id="kl"></div>
 <div id="glass"><canvas id="map" width="1280" height="640"></canvas><canvas id="cp" width="1280" height="640"></canvas><canvas id="gl" width="1280" height="640" tabindex="0" aria-label="Screen of the unit"></canvas><div id="veil"><canvas id="anim" hidden aria-label="Start picture of the unit"></canvas><p id="vt"></p><progress id="vp" max="75" hidden></progress></div></div>
-</div>
+<div class="keys" id="kr"></div></div>
 <div id="panels">
 <section><h2>Car</h2><div class="row"><button data-do="ignition on">Ignition on</button><button data-do="ignition off">Ignition off</button></div><p class="dim">Drag on the screen with the mouse to scroll, as with a finger. The mouse wheel zooms the map.</p></section>
 <section><h2>Sound</h2><p id="snd" role="status">Click anywhere to let this page play sound.</p><div class="row"><button data-do="volume mute">Mute</button></div><div class="row"><label><input type="checkbox" id="real"> Use this computer's microphone in calls</label></div></section>
@@ -143,7 +147,7 @@ function view(){const st=S.state||"idle",run=st==="running",shell=S.mode==="shel
   $("pill").className=st;$("pill").textContent=going&&going!=="gone"?GOING[going]+"…":!up?"program closed":st==="running"?(pic||shell?"running":"starting")+" · "+Math.floor(S.seconds/60)+":"+String(S.seconds%60).padStart(2,"0"):st==="idle"?"not started":st;
   $("setup").hidden=!(st==="idle"||st==="stopped");$("why").textContent=st==="stopped"?S.note:"";
   $("unit").hidden=shell&&run;$("unit").style.display=shell&&run?"none":"";$("panels").style.display=run&&!shell&&up&&going!=="gone"?"":"none";
-  $("again").disabled=$("stop").disabled=!up||!!going||!(run||st==="preparing");$("quit").disabled=!up||!!going;$("setup").hidden=$("setup").hidden||!!going||!up;for(const b of $("kl").children)b.disabled=!pic;$("shot").disabled=!pic;
+  $("again").disabled=$("stop").disabled=!up||!!going||!(run||st==="preparing");$("quit").disabled=!up||!!going;$("setup").hidden=$("setup").hidden||!!going||!up;front();for(const b of document.querySelectorAll("#kl button,#kr button"))b.disabled=!pic;$("shot").disabled=!pic;
   $("veil").hidden=!!pic;$("vp").hidden=!(up&&!going&&run&&!pic&&S.seconds<=100);$("vp").value=S.seconds||0;
   greet();$("vt").textContent=vnote||(going&&going!=="gone"?GOING[going]+"…":!up?"The program is closed. You can close this page too. To go on, open the program again.":st==="idle"?"The unit is off.":st==="stopped"?"The unit is off.":st==="preparing"?S.note+"…"+(slow>8&&/^Starting/.test(S.note)?" If your computer asks whether the program may read that folder, allow it: it is waiting for your answer.":""):S.seconds>100?"Still starting. This computer runs the unit more slowly; the first picture can take several minutes.":"The unit is starting. Its first picture takes about half a minute on a fast computer.")}
 let filled=false,slow=0,was="";
@@ -165,7 +169,21 @@ const FRONT=[];
 const VOL=n=>`volume ${n>0?"+":""}${n}`,POWER='<path d="M12 3v8M6.3 6.8a8 8 0 1 0 11.4 0"/>',SPEAK='<path d="M3 9.5v5h3.5L11 18V6L6.500 9.500z"/>';
 for(const[n,k,d,i]of[["MENU",78],["HOME",116],["Power",0,"power",POWER],["Volume up",0,VOL(1),SPEAK+'<path d="M14.500 12h7M18 8.500v7"/>'],["Volume down",0,VOL(-1),SPEAK+'<path d="M14.500 12h7"/>']])if(d){const b=document.createElement("button");b.innerHTML=`<svg viewBox="0 0 24 24" aria-hidden="true">${i}</svg>`;b.setAttribute("aria-label",n);b.title=n;let t=0;const go=()=>send(d),off=()=>{clearInterval(t);t=0};b.addEventListener("pointerdown",e=>{if(e.button)return;b.setPointerCapture(e.pointerId);go();if(!k&&d!=="power"){off();t=setInterval(go,250)}});b.addEventListener("pointerup",off);b.addEventListener("pointercancel",off);b.addEventListener("click",e=>{if(e.detail===0)go()});FRONT.push(b)}else FRONT.push([n,k]);
 const KW=[["Phone","53@4"],["Previous","47@4"],["Next","46@4"],["Voice","50@4"],["Mute","57@4"]];
-for(const[w,l]of[["kl",FRONT],["kw",KW]])for(const x of l){if(x instanceof Node){$(w).append(x);continue}const[n,k]=x;const b=document.createElement("button");b.textContent=n;b.dataset.key=k;const f=e=>{if(!b.held)return;clearTimeout(b.held);send(b.long?`key ${k} 0`:k==="53@4"?"cluster phone":`key ${k}`);b.held=0};b.addEventListener("pointerdown",e=>{if(e.button)return;b.setPointerCapture(e.pointerId);b.long=false;b.held=setTimeout(()=>{b.long=true;send(`key ${k} 1`)},700)});b.addEventListener("pointerup",f);b.addEventListener("pointercancel",f);b.addEventListener("click",e=>{if(e.detail===0)send(k==="53@4"?"cluster phone":`key ${k}`)});$(w).append(b)}
+const keys=(w,l)=>{for(const x of l){if(x instanceof Node){$(w).append(x);continue}const[n,k]=x;const b=document.createElement("button");b.textContent=n;b.dataset.key=k;const f=e=>{if(!b.held)return;clearTimeout(b.held);send(b.long?`key ${k} 0`:k==="53@4"?"cluster phone":`key ${k}`);b.held=0};b.addEventListener("pointerdown",e=>{if(e.button)return;b.setPointerCapture(e.pointerId);b.long=false;b.held=setTimeout(()=>{b.long=true;send(`key ${k} 1`)},700)});b.addEventListener("pointerup",f);b.addEventListener("pointercancel",f);b.addEventListener("click",e=>{if(e.detail===0)send(k==="53@4"?"cluster phone":`key ${k}`)});$(w).append(b)}};keys("kw",KW);
+// the 8-inch unit: keys as its own key table has them for the panel at the screen; the left knob is volume and power, the right one turns and presses as "DDS" (16)
+const LINE=()=>{const d=document.createElement("div");d.className="line";return d};
+function knob(name,press,turn){const b=document.createElement("button"),m=document.createElement("i");b.className="knob";b.title=name+": turn with the mouse wheel or by dragging up and down, or with the arrow keys";b.setAttribute("aria-label",name);if(press==="power")b.innerHTML=`<svg viewBox="0 0 24 24" aria-hidden="true">${POWER}</svg>`;b.append(m);
+  let at=0,y=null,moved=false,last=0;const by=n=>{if(b.disabled)return;at+=n*15;m.style.transform=`rotate(${at}deg)`;send(turn(n))};
+  b.addEventListener("wheel",e=>{if(!e.deltaY)return;e.preventDefault();const n=performance.now();if(n-last<80)return;last=n;by(e.deltaY<0?1:-1)},{passive:false});
+  b.addEventListener("pointerdown",e=>{if(e.button)return;b.setPointerCapture(e.pointerId);y=e.clientY;moved=false});
+  b.addEventListener("pointermove",e=>{if(y===null)return;const n=Math.trunc((y-e.clientY)/12);if(n){moved=true;y-=n*12;for(let k=Math.abs(n);k--;)by(Math.sign(n))}});
+  b.addEventListener("pointerup",()=>{if(y!==null&&!moved)send(press);y=null});b.addEventListener("pointercancel",()=>{y=null});
+  b.addEventListener("keydown",e=>{const n={ArrowUp:1,ArrowRight:1,ArrowDown:-1,ArrowLeft:-1}[e.key];if(n){e.preventDefault();by(n)}});b.addEventListener("click",e=>{if(e.detail===0)send(press)});return b}
+const TURN=n=>`DSIKeyPanel.updateEncoder2 13,16,${n},0,1`;
+let fronted=null;function front(){const eight=$("screen").value==="800x480";if(eight===fronted)return;fronted=eight;$("unit").classList.toggle("eight",eight);$("kl").textContent=$("kr").textContent="";
+  if(!eight)return keys("kl",FRONT);
+  keys("kl",[["RADIO",15],LINE(),["MEDIA",1],knob("Volume and power","power",VOL),["PHONE",3],LINE(),["VOICE",50]]);keys("kr",[["NAV",4],LINE(),["APP",114],knob("Right knob","key 16",TURN),["CAR",6],LINE(),["MENU",78]])}
+$("screen").addEventListener("change",()=>view());
 document.addEventListener("click",async e=>{const b=e.target.closest("button");if(!b)return;if(b.dataset.do)send(b.dataset.do);if(b.dataset.pick){b.disabled=true;try{const t=await(await api("pick",b.dataset.pick)).text();if(t)$(b.dataset.to).value=t}finally{b.disabled=false}}});
 const hz=k=>k<3000?k+" kHz":(k/1000).toFixed(1)+" MHz",tune=k=>{$("dial").value=k;$("fm").textContent=hz(k)};
 $("dial").addEventListener("input",e=>tune(+e.target.value));$("dial").addEventListener("change",e=>send("radio "+e.target.value));
