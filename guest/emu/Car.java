@@ -36,7 +36,7 @@ public final class Car implements BundleActivator, ServiceAdmin, Runnable {
         ctx = c;
         String f = System.getProperty("emu.car", "/dev/shmem/car.properties");
         try { InputStream in = new FileInputStream(f); values.load(in); in.close(); } catch (Exception e) { say("no " + f); }
-        dev = new Devices(this, values);
+        dev = new Devices(this, values); auto = new Vehicle(this, values);
         trace = "true".equals(values.getProperty("trace"));
         Thread t = new Thread(this, "emu-car"); t.setDaemon(true); t.start();
         Hashtable p = new Hashtable();
@@ -83,7 +83,7 @@ public final class Car implements BundleActivator, ServiceAdmin, Runnable {
         String xy = r.replace(' ', ',');
         // before its first picture the HMI is still being put together: a key then is lost at best, and asking its key code too early breaks its start
         if (!Screen.drawn && " tap press release lift drag key ".indexOf(" " + w + " ") >= 0) { say("not started yet: " + w); return; }
-        if (dev.act(w, r)) return;
+        if (dev.act(w, r) || auto.act(w, r)) return;
         if ("trace".equals(w)) trace = "on".equals(r.trim());   // every request and answer in the log
         else if ("tap".equals(w)) { gesture(4, xy); Thread.sleep(120); gesture(1, xy + ",1"); gesture(3, xy); }
         else if ("press".equals(w)) gesture(4, xy);
@@ -131,7 +131,7 @@ public final class Car implements BundleActivator, ServiceAdmin, Runnable {
     }
 
     private final HashMap live = new HashMap();
-    private Devices dev;
+    private Devices dev; private Vehicle auto;
     Service live(String n) { synchronized (started) { return (Service) live.get(n); } }
 
     static void say(String s) { System.out.println("[car] " + s); }
@@ -215,7 +215,7 @@ public final class Car implements BundleActivator, ServiceAdmin, Runnable {
         private void request(final String n, final Object[] a) {
             if (trace) say("-> " + simple(ifc.getName()) + "." + n + args(a));
             if (ifc.getName().endsWith(".DSIPersistence") && persist(n, a)) return;
-            if (dev.request(this, simple(ifc.getName()), n, a)) return;
+            if (dev.request(this, simple(ifc.getName()), n, a) || auto.request(this, simple(ifc.getName()), n, a)) return;
             if ("startDomain".equals(n) && a.length == 2) { domain(((Integer) a[0]).intValue(), a[1]); return; }
             String v = values.getProperty(simple(ifc.getName()) + "." + n + "()"); // e.g. switchContext()=activeContext($0,$1,1)
             if (v != null) { int b = v.indexOf('('); if (b > 0) say2(v.substring(0, b), v.substring(b + 1, v.lastIndexOf(')')), a); return; }
@@ -290,6 +290,7 @@ public final class Car implements BundleActivator, ServiceAdmin, Runnable {
             post(new Runnable() { public void run() { Object[] w; synchronized (subs) { List s = (List) subs.get(u); w = s == null ? new Object[0] : s.toArray(); } for (int k = 0; k < w.length; k++) tell(w[k], u, null); } });
         }
 
+        Method told(String n) { return method(n); }
         private Method method(String n) {
             Method[] m = lis.getMethods();
             for (int k = 0; k < m.length; k++) if (m[k].getName().equalsIgnoreCase(n)) return m[k];
@@ -319,14 +320,16 @@ public final class Car implements BundleActivator, ServiceAdmin, Runnable {
         private void tell(Object l, Method u, Object[] o) {
             Class[] t = u.getParameterTypes();
             if (o == null) {
+                Object[] mineToo = inst == 0 ? auto.chosen(simple(ifc.getName()), u.getName()) : null;
                 String v = values.getProperty(simple(ifc.getName()) + "." + u.getName());
+                if (v == null) v = auto.first(simple(ifc.getName()), inst, u.getName());
                 if (v == null) v = values.getProperty(simple(ifc.getName()) + ".*");
                 if ("off".equals(v)) return;
                 if (v == null && u.getName().startsWith("updateDomainStatus")) v = up(u.getName(), 0) + ",1";
                 String mine = values.getProperty(simple(ifc.getName()) + "." + u.getName()) == null ? dev.first(simple(ifc.getName()), inst, u.getName()) : null; if ("off".equals(mine)) return; if (mine != null) v = mine;
                 String[] p = v == null ? new String[0] : split(v);
-                o = new Object[t.length];
-                for (int k = 0; k < t.length; k++) o[k] = k < p.length ? make(ifc, t[k], p[k]) : k == t.length - 1 && t[k] == Integer.TYPE ? new Integer(1) : deflt(t[k], null);
+                o = mineToo != null ? mineToo : new Object[t.length];
+                if (mineToo == null) for (int k = 0; k < t.length; k++) o[k] = k < p.length ? make(ifc, t[k], p[k]) : k == t.length - 1 && t[k] == Integer.TYPE ? new Integer(1) : deflt(t[k], null);
             }
             try { if (trace) say("<- " + simple(ifc.getName()) + "." + u.getName() + args(o)); u.invoke(l, o); }
             catch (InvocationTargetException e) { say(simple(ifc.getName()) + "." + u.getName() + ": " + e.getTargetException()); }
@@ -339,9 +342,14 @@ public final class Car implements BundleActivator, ServiceAdmin, Runnable {
 
     static String[] split(String s) {
         List l = new ArrayList(); int b = 0, deep = 0;
-        for (int e = 0; e < s.length(); e++) { char c = s.charAt(e); if (c == '(' || c == '[') deep++; else if (c == ')' || c == ']') deep--; else if (c == ',' && deep == 0) { l.add(s.substring(b, e).trim()); b = e + 1; } }
+        for (int e = 0; e < s.length(); e++) { char c = s.charAt(e); if (c == '(' || c == '[' || c == '{') deep++; else if (c == ')' || c == ']' || c == '}') deep--; else if (c == ',' && deep == 0) { l.add(s.substring(b, e).trim()); b = e + 1; } }
         l.add(s.substring(b).trim()); return (String[]) l.toArray(new String[l.size()]);
     }
+
+    static String[] words(String s) { java.util.StringTokenizer t = new java.util.StringTokenizer(s); String[] o = new String[t.countTokens()]; for (int k = 0; k < o.length; k++) o[k] = t.nextToken(); return o; }
+
+    /** A class of the service's own package, or of the shared one. */
+    private static Class kind(Class ifc, String n) throws ClassNotFoundException { String p = ifc.getName(); try { return Class.forName(p.substring(0, p.lastIndexOf('.') + 1) + n); } catch (ClassNotFoundException e) { return Class.forName(PKG + "global." + n); } }
 
     static boolean fits(Class t, Object v) {
         if (t == Integer.TYPE) return v instanceof Integer;
@@ -350,7 +358,7 @@ public final class Car implements BundleActivator, ServiceAdmin, Runnable {
         return !t.isPrimitive() && (v == null || t.isInstance(v));
     }
 
-    /** A value from text: a number or word, [a,b] for a list, Name(a,b) for an object of the service's own package, null. */
+    /** A value from text: a number or word, [a,b] for a list, Name(a,b) or Name{field=a} for an object of the service's own package, null. */
     static Object make(Class ifc, Class t, String s) {
         try {
             if ("null".equals(s)) return null;
@@ -358,9 +366,10 @@ public final class Car implements BundleActivator, ServiceAdmin, Runnable {
                 String in = s.startsWith("[") ? s.substring(1, s.length() - 1).trim() : s; String[] p = in.length() == 0 ? new String[0] : split(in);
                 Object o = Array.newInstance(t.getComponentType(), p.length); for (int k = 0; k < p.length; k++) Array.set(o, k, make(ifc, t.getComponentType(), p[k])); return o;
             }
-            int b = s.indexOf('(');
+            int b = s.indexOf('('), g = s.indexOf('{');
+            if (g > 0 && (b < 0 || g < b) && !t.isPrimitive() && t != String.class) return Vehicle.build(ifc, kind(ifc, s.substring(0, g)), s.substring(g + 1, s.length() - 1));
             if (b > 0 && !t.isPrimitive() && t != String.class) {
-                String n = ifc.getName(); Class c = Class.forName(n.substring(0, n.lastIndexOf('.') + 1) + s.substring(0, b)); String in = s.substring(b + 1, s.length() - 1).trim(); String[] p = in.length() == 0 ? new String[0] : split(in);
+                Class c = kind(ifc, s.substring(0, b)); String in = s.substring(b + 1, s.length() - 1).trim(); String[] p = in.length() == 0 ? new String[0] : split(in);
                 Constructor[] m = c.getConstructors();
                 for (int k = 0; k < m.length; k++) { Class[] a = m[k].getParameterTypes(); if (a.length != p.length) continue; Object[] o = new Object[a.length]; for (int q = 0; q < a.length; q++) o[q] = make(ifc, a[q], p[q]); return m[k].newInstance(o); }
                 say("no constructor for " + s); return null;

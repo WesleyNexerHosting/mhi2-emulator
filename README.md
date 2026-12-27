@@ -43,7 +43,9 @@ A page opens in your browser. Choose the update package you downloaded and press
 
 The program answers only on your own computer (127.0.0.1) and only to its own page. The firmware package or folder is only read. What the HMI saves is kept in the program's data folder (`--help` shows it) until you press "Forget the unit's saved settings".
 
-**The whole instrument cluster:** "Open the whole cluster" gives it a window of its own, with dials and an upright colour display (pages: arrow keys). The display shows what the unit sends; its look is this emulator's own. The unit does not tell a speed, so set it there, or let a test script print a line such as `[drive] speed 50`.
+**The whole instrument cluster:** "Open the whole cluster" gives it a window of its own, with dials and an upright colour display (pages: arrow keys). The display shows what the unit sends; its look is this emulator's own. Speed, fuel, coolant, distance and doors are the car's (below); a test script can drive by printing a line such as `[drive] speed 50`.
+
+**The car:** the Car panel sets speed, fuel, outside temperature, doors, tyres and lights. The unit's Car pages and the cluster show the same values, and distance, range and consumption follow while it drives. Switches you change under the unit's vehicle settings are confirmed as a car would. The car is made up; `car.properties` holds its first values.
 
 **8-inch units (800 × 480, such as VWG11):** choose the screen on the start page. The keys and the two knobs of that unit then stand beside the picture: turn a knob with the mouse wheel, by dragging it up or down, or with the arrow keys; a click presses it. An unpacked update can hold several variants (`app/50`, `app/70`, ...); the lowest number is taken unless "Variant" under "Try your own changes" names another.
 

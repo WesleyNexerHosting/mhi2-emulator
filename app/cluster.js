@@ -56,26 +56,26 @@ class Cluster {
 }
 
 // The whole cluster in a window of its own: two dials and an upright colour display with pages. The display shows what the unit sends;
-// speed comes from the test drive or the slider, and revs, fuel, coolant, distance driven and temperature are made up. Drawn from scratch, not a copy of the car's pages.
+// speed, fuel, coolant, distance driven and outside temperature are the stand-in car's (guest/emu/Vehicle.java); only the revs are worked out here. Drawn from scratch, not a copy of the car's pages.
 class Dash extends Cluster {
   constructor(canvas) {
-    super(document.createElement("canvas")); this.c.width = 460; this.c.height = 640; this.o = canvas; this.t = { kmh: 0, on: false }; this.p = { kmh: 0, rpm: 0, temp: 50, fuel: 0, lit: 0 }; this.page = 1; this.km = 128456; this.sweep = 0; this.last = 0;
-    this.w = /^nl/i.test(navigator.language) ? { drive: "Rijgegevens", audio: "Audio", nav: "Navigatie", phone: "Telefoon", none: "Geen route", left: "Nog", arrive: "Aankomst", in: "Reistijd", idle: "Geen gesprek", calls: ["", "Inkomend gesprek", "In gesprek", "Kiezen", "Beëindigd", "In de wacht", "", "In gesprek"] }
-      : { drive: "Driving data", audio: "Audio", nav: "Navigation", phone: "Phone", none: "No route", left: "Left", arrive: "Arrival", in: "Time", idle: "No call", calls: ["", "Incoming call", "Call running", "Dialling", "Ended", "On hold", "", "Busy"] };
+    super(document.createElement("canvas")); this.c.width = 460; this.c.height = 640; this.o = canvas; this.t = { kmh: 0, on: false }; this.p = { kmh: 0, rpm: 0, temp: 50, fuel: 0, lit: 0 }; this.page = 1; this.v = { fuel: 72, coolant: 90, outside: 8.5, odometer: 128456 }; this.open = 0; this.sweep = 0; this.last = 0;
+    this.w = /^nl/i.test(navigator.language) ? { drive: "Rijgegevens", audio: "Audio", nav: "Navigatie", phone: "Telefoon", none: "Geen route", open: "Portier open", fuel: "Tanken a.u.b.", left: "Nog", arrive: "Aankomst", in: "Reistijd", idle: "Geen gesprek", calls: ["", "Inkomend gesprek", "In gesprek", "Kiezen", "Beëindigd", "In de wacht", "", "In gesprek"] }
+      : { drive: "Driving data", audio: "Audio", nav: "Navigation", phone: "Phone", none: "No route", open: "Door open", fuel: "Please refuel", left: "Left", arrive: "Arrival", in: "Time", idle: "No call", calls: ["", "Incoming call", "Call running", "Dialling", "Ended", "On hold", "", "Busy"] };
     this.ready = true; this.draw(); addEventListener("resize", () => this.wake()); document.addEventListener("visibilitychange", () => this.wake()); setInterval(() => { if (this.t.on) this.draw() }, 5000); this.wake();
   }
   clear() { this.text = ["", "", "", ""]; this.calls = []; this.names = []; this.turn = null; this.source = this.road = this.when = ""; this.dist = this.todo = null; this.bar = -1; this.draw() }
   power(on) { if (on === this.t.on) return; this.t.on = on; this.sweep = on ? performance.now() : 0; this.wake() }
   speed(v) { this.t.kmh = v; this.wake() }
+  car(v) { this.open = v.doors || 0; for (const k in this.v) if (Number.isFinite(v[k])) this.v[k] = v[k]; this.draw() }
   turnpage(n) { this.page = (this.page + n + 4) % 4; this.draw() }
   wake() { if (!this.raf) this.raf = requestAnimationFrame(t => this.step(t)) }
   static gear(v) { const per = [8, 14, 21, 29, 37, 46]; if (v < 3) return [0, 800]; let n = 0; while (n < 5 && v / per[n + 1] >= 1.4) n++; return [n + 1, Math.max(900, v / per[n] * 1000)] }
   step(now) {
     this.raf = 0; const dt = Math.min(0.1, (now - this.last) / 1000 || 0); this.last = now; const p = this.p, on = this.t.on; let to = { kmh: 0, rpm: 0, temp: 50, fuel: 0, lit: 0 }, tau = 0.35;
-    if (on) { const s = (now - this.sweep) / 1000; to = { kmh: this.t.kmh, rpm: Dash.gear(p.kmh)[1], temp: 90, fuel: 0.72, lit: 1 }; if (s < 0.9) { to = { kmh: 320, rpm: 8000, temp: 130, fuel: 1, lit: 1 }; tau = 0.18 } else if (s < 1.8) { to = { kmh: 0, rpm: 0, temp: 50, fuel: 0, lit: 1 }; tau = 0.18 } }
+    if (on) { const s = (now - this.sweep) / 1000; to = { kmh: this.t.kmh, rpm: Dash.gear(p.kmh)[1], temp: Math.max(50, Math.min(130, this.v.coolant)), fuel: this.v.fuel / 100, lit: 1 }; if (s < 0.9) { to = { kmh: 320, rpm: 8000, temp: 130, fuel: 1, lit: 1 }; tau = 0.18 } else if (s < 1.8) { to = { kmh: 0, rpm: 0, temp: 50, fuel: 0, lit: 1 }; tau = 0.18 } }
     let still = !(on && now - this.sweep < 1900); const size = { kmh: 320, rpm: 8000, temp: 80, fuel: 1, lit: 1 };
     for (const k in to) { const d = to[k] - p[k]; if (Math.abs(d) < size[k] * 0.0006) p[k] = to[k]; else { p[k] += d * (1 - Math.exp(-dt / (k === "kmh" && tau > 0.2 ? 0.6 : tau))); still = false } }
-    if (on && still === true) this.km += p.kmh * dt / 3600; else if (now - this.sweep > 1900) this.km += p.kmh * dt / 3600;
     const show = Math.round(p.kmh) + "|" + Dash.gear(p.kmh)[0]; if (this.shown !== show) { this.shown = show; if (this.page === 0) this.draw(true) }
     this.paint(); if ((!still || p.kmh > 0) && !document.hidden) this.wake();
   }
@@ -93,7 +93,7 @@ class Dash extends Cluster {
     if (!this.ready) return; const g = this.g, W = 460, H = 640, w = this.w, call = this.calls.findIndex(c => c.state), page = call >= 0 ? 3 : this.page, soft = "#9aa7b4", accent = "#3f9be8"; this.said = []; g.textBaseline = "alphabetic"; g.textAlign = "left";
     const bg = g.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, "#10161d"); bg.addColorStop(0.5, "#05080b"); bg.addColorStop(1, "#0d1218"); g.fillStyle = bg; g.fillRect(0, 0, W, H);
     // clock and outside temperature
-    const n = new Date(); this.line(n.getHours() + ":" + String(n.getMinutes()).padStart(2, "0"), 22, 42, 28, "#e8edf2", 200); g.textAlign = "right"; this.line("+8.5 °C".replace(".", w.none === "Geen route" ? "," : "."), W - 22, 42, 28, "#e8edf2", 200); g.textAlign = "left"; g.fillStyle = "#2c3742"; g.fillRect(0, 60, W, 2);
+    const n = new Date(); this.line(n.getHours() + ":" + String(n.getMinutes()).padStart(2, "0"), 22, 42, 28, "#e8edf2", 200); g.textAlign = "right"; this.line(((this.v.outside < 0 ? "" : "+") + this.v.outside.toFixed(1) + " °C").replace(".", w.none === "Geen route" ? "," : "."), W - 22, 42, 28, "#e8edf2", 200); g.textAlign = "left"; g.fillStyle = "#2c3742"; g.fillRect(0, 60, W, 2);
     for (let k = 0; k < 4; k++) this.sign(k, 95 + k * 90, 92, k === page ? "#fff" : "#56636f", 1.15); g.fillStyle = accent; g.fillRect(65 + page * 90, 116, 60, 3); this.mid([w.drive, w.audio, w.nav, w.phone][page], 156, 26, soft);
     if (page === 0) { this.mid(String(Math.round(this.p.kmh)), 330, 140, "#fff", 1); this.mid("km/h", 378, 30, soft) }
     if (page === 1) { const t = this.text; if (t.some(Boolean) || this.source) { this.sign(1, 230, 222, accent, 2.3); let y = this.wrap(t[0] || this.source, 318, 42, "#fff", 1, 2, 48); y = this.wrap(t[1], y + 6, 32, "#cbd5df", 0, 2, 38); this.wrap([t[2], t[3]].filter(Boolean).join(" · "), y + 6, 26, soft, 0, 1, 32) } else this.mid("—", 340, 42, soft) }
@@ -105,10 +105,14 @@ class Dash extends Cluster {
         g.fillStyle = "#2c3742"; g.fillRect(30, 510, W - 60, 2); this.line(Cluster.far(this.todo, this.tunit), 34, 546, 27, soft, 190); g.textAlign = "right"; this.line((this.when || "").replace(/^in /, w.in + " "), W - 34, 546, 27, soft, 220); g.textAlign = "left";
       } else { this.sign(2, 230, 290, "#56636f", 3.2); this.mid(w.none, 400, 32, soft) } }
     if (page === 3) { const c = this.calls[call]; this.sign(3, 230, 240, c ? "#59c36a" : "#56636f", 3); if (c) { this.wrap(this.names[call] || "—", 350, 40, "#fff", 1, 2, 46); this.mid(w.calls[c.state] || "", 460, 28, "#8fd39a") } else this.mid(w.idle, 350, 32, soft) }
+    if (this.open && call < 0) this.doors(g); else if (this.v.fuel < 12 && call < 0) { g.fillStyle = "#e0a52b"; g.fillRect(40, 520, W - 80, 40); this.mid(w.fuel, 549, 24, "#10161d", 1) }
     // gear and distance driven
-    g.fillStyle = "#2c3742"; g.fillRect(0, 574, W, 2); const q = Dash.gear(this.p.kmh)[0]; this.line(q ? "D" + q : "P", 22, 616, 34, "#fff", 80, 1); g.textAlign = "right"; this.line(Math.floor(this.km) + " km", W - 22, 614, 28, "#e8edf2", 260); g.textAlign = "left";
+    g.fillStyle = "#2c3742"; g.fillRect(0, 574, W, 2); const q = Dash.gear(this.p.kmh)[0]; this.line(q ? "D" + q : "P", 22, 616, 34, "#fff", 80, 1); g.textAlign = "right"; this.line(Math.floor(this.v.odometer) + " km", W - 22, 614, 28, "#e8edf2", 260); g.textAlign = "left";
     this.o.setAttribute("aria-label", "Instrument cluster: " + this.said.filter(Boolean).join(", ")); if (!only) this.wake();
   }
+  doors(g) { // the car from above with what is open; shown over every page, as a warning
+    g.fillStyle = "#05080b"; g.fillRect(0, 124, 460, 448); this.mid(this.w.open, 170, 30, "#fff", 1); g.save(); g.translate(230, 365); g.strokeStyle = "#b9c4ce"; g.fillStyle = "#1b242c"; g.lineWidth = 4; g.beginPath(); g.roundRect(-62, -150, 124, 300, 44); g.fill(); g.stroke(); g.strokeRect(-46, -62, 92, 34); g.strokeRect(-42, 76, 84, 24);
+    g.strokeStyle = "#e04a3c"; g.lineWidth = 9; g.lineCap = "round"; for (const [bit, x, y, dx, dy] of [[1, -62, -50, -58, 30], [2, 62, -50, 58, 30], [4, -62, 14, -58, 30], [8, 62, 14, 58, 30], [16, -40, 158, 80, 0], [32, -40, -158, 80, 0]]) if (this.open & bit) { g.beginPath(); g.moveTo(x, y); g.lineTo(x + dx, y + dy); g.stroke() } g.restore() }
   // ---- the dials, 1240 x 560 points
   static at(marks, v) { for (let k = 1; k < marks.length; k++) if (v <= marks[k]) return (k - 1 + (v - marks[k - 1]) / (marks[k] - marks[k - 1])) / (marks.length - 1); return 1 }
   dial(g, x, y, r, marks, small, red, unit) { const A = f => (-222 + f * 264) * Math.PI / 180; g.save(); g.translate(x, y);
